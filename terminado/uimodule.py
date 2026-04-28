@@ -18,19 +18,12 @@ class Terminal(tornado.web.UIModule):
 
     def render(self, ws_url: str, cols: int = 80, rows: int = 25) -> str:
         """Render the module."""
-        return (
-            '<div class="terminado-container" '
-            f'data-ws-url="{ws_url}" '
-            f'data-rows="{rows}" data-cols="{cols}"/>'
-        )
+        pass
 
     def javascript_files(self) -> list[str]:
         """Get the list of JS files to include."""
-        # TODO: Can we calculate these dynamically?
-        return ["/xstatic/termjs/term.js", "/static/terminado.js"]
+        pass
 
     def embedded_javascript(self) -> str:
         """Get the embedded JS content as a string."""
-        file = Path(__file__).parent / "uimod_embed.js"
-        with file.open() as f:
-            return f.read()
+        pass

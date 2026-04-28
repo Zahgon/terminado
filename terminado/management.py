@@ -25,7 +25,7 @@ try:
 
     def preexec_fn() -> None:
         """A prexec function to set up a signal handler."""
-        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+        pass
 
 except ImportError:
     try:
@@ -68,91 +68,32 @@ class PtyWithClients:
         terminal trying to use more than the available space, so we keep it
         sized to the smallest client.
         """
-        minrows = mincols = 10001
-        for client in self.clients:
-            rows, cols = client.size
-            if rows is not None and rows < minrows:
-                minrows = rows
-            if cols is not None and cols < mincols:
-                mincols = cols
-
-        if minrows == 10001 or mincols == 10001:
-            return
-
-        rows, cols = self.ptyproc.getwinsize()
-        if (rows, cols) != (minrows, mincols):
-            self.ptyproc.setwinsize(minrows, mincols)
+        pass
 
     def kill(self, sig: int = signal.SIGTERM) -> None:
         """Send a signal to the process in the pty"""
-        self.ptyproc.kill(sig)
+        pass
 
     def killpg(self, sig: int = signal.SIGTERM) -> Any:
         """Send a signal to the process group of the process in the pty"""
-        if os.name == "nt":
-            return self.ptyproc.kill(sig)
-        pgid = os.getpgid(self.ptyproc.pid)
-        os.killpg(pgid, sig)
-        return None
+        pass
 
     async def terminate(self, force: bool = False) -> bool:
         """This forces a child process to terminate. It starts nicely with
         SIGHUP and SIGINT. If "force" is True then moves onto SIGKILL. This
         returns True if the child was terminated. This returns False if the
         child could not be terminated."""
-        if os.name == "nt":
-            signals = [signal.SIGINT, signal.SIGTERM]
-        else:
-            signals = [signal.SIGHUP, signal.SIGCONT, signal.SIGINT, signal.SIGTERM]
-
-        _ = IOLoop.current()
-
-        def sleep() -> Coroutine[Any, Any, None]:
-            """Sleep to allow the terminal to exit gracefully."""
-            return asyncio.sleep(self.ptyproc.delayafterterminate)
-
-        if not self.ptyproc.isalive():
-            return True
-        try:
-            for sig in signals:
-                self.kill(sig)
-                await sleep()
-                if not self.ptyproc.isalive():
-                    return True
-            if force:
-                self.kill(signal.SIGKILL)
-                await sleep()
-                return bool(not self.ptyproc.isalive())
-            return False
-        except OSError:
-            # I think there are kernel timing issues that sometimes cause
-            # this to happen. I think isalive() reports True, but the
-            # process is dead to the kernel.
-            # Make one last attempt to see if the kernel is up to date.
-            await sleep()
-            return bool(not self.ptyproc.isalive())
+        pass
 
 
 def _update_removing(target: Any, changes: Any) -> None:
     """Like dict.update(), but remove keys where the value is None."""
-    for k, v in changes.items():
-        if v is None:
-            target.pop(k, None)
-        else:
-            target[k] = v
+    pass
 
 
 def _poll(fd: int, timeout: float = 0.1) -> list[tuple[int, int]]:
     """Poll using poll() on posix systems and select() elsewhere (e.g., Windows)"""
-    if os.name == "posix":
-        poller = select.poll()
-        poller.register(
-            fd, select.POLLIN | select.POLLPRI | select.POLLHUP | select.POLLERR
-        )  # read-only
-        return poller.poll(timeout * 1000)  # milliseconds
-    # poll() not supported on Windows
-    r, _, _ = select.select([fd], [], [], timeout)
-    return r
+    pass
 
 
 class TermManagerBase:
@@ -199,74 +140,23 @@ class TermManagerBase:
         **kwargs: Any,
     ) -> dict[str, str]:
         """Build the environment variables for the process in the terminal."""
-        env = os.environ.copy()
-        # ignore any previously set TERM
-        # TERM is set according to xterm.js capabilities
-        env["TERM"] = self.term_settings.get("type", DEFAULT_TERM_TYPE)
-        dimensions = "%dx%d" % (width, height)
-        if winwidth and winheight:
-            dimensions += ";%dx%d" % (winwidth, winheight)
-        env[ENV_PREFIX + "DIMENSIONS"] = dimensions
-        env["COLUMNS"] = str(width)
-        env["LINES"] = str(height)
-
-        if self.server_url:
-            env[ENV_PREFIX + "URL"] = self.server_url
-
-        if self.extra_env:
-            _update_removing(env, self.extra_env)
-
-        term_env = kwargs.get("extra_env", {})
-        if term_env and isinstance(term_env, dict):
-            _update_removing(env, term_env)
-
-        return env
+        pass
 
     def new_terminal(self, **kwargs: Any) -> PtyWithClients:
         """Make a new terminal, return a :class:`PtyWithClients` instance."""
-        options = self.term_settings.copy()
-        options["shell_command"] = self.shell_command
-        options.update(kwargs)
-        argv = options["shell_command"]
-        env = self.make_term_env(**options)
-        cwd = options.get("cwd", None)
-        return PtyWithClients(argv, env, cwd)
+        pass
 
     def start_reading(self, ptywclients: PtyWithClients) -> None:
         """Connect a terminal to the tornado event loop to read data from it."""
-        fd = ptywclients.ptyproc.fd
-        self.ptys_by_fd[fd] = ptywclients
-        loop = IOLoop.current()
-        loop.add_handler(fd, self.pty_read, loop.READ)
+        pass
 
     def on_eof(self, ptywclients: PtyWithClients) -> None:
         """Called when the pty has closed."""
-        # Stop trying to read from that terminal
-        fd = ptywclients.ptyproc.fd
-        self.log.info("EOF on FD %d; stopping reading", fd)
-        del self.ptys_by_fd[fd]
-        IOLoop.current().remove_handler(fd)
-
-        # This closes the fd, and should result in the process being reaped.
-        ptywclients.ptyproc.close()
+        pass
 
     def pty_read(self, fd: int, events: Any = None) -> None:
         """Called by the event loop when there is pty data ready to read."""
-        # prevent blocking on fd
-        if not _poll(fd, timeout=0.1):  # 100ms
-            self.log.debug("Spurious pty_read() on fd %s", fd)
-            return
-        ptywclients = self.ptys_by_fd[fd]
-        try:
-            self.pre_pty_read_hook(ptywclients)
-            s = ptywclients.ptyproc.read(65536)
-            ptywclients.read_buffer.append(s)
-            for client in ptywclients.clients:
-                client.on_pty_read(s)
-        except EOFError:
-            self.on_eof(ptywclients)
-            for client in ptywclients.clients:
-                client.on_pty_died()
+        pass
 
     def pre_pty_read_hook(self, ptywclients: PtyWithClients) -> None:
         """Hook before pty read, subclass can patch something into ptywclients when pty_read"""
@@ -285,18 +175,11 @@ class TermManagerBase:
 
     async def shutdown(self) -> None:
         """Shutdown the manager."""
-        await self.kill_all()
-        if not self._blocking_io_executor_is_external:
-            self.blocking_io_executor.shutdown(wait=False, cancel_futures=True)  # type:ignore[call-arg]
+        pass
 
     async def kill_all(self) -> None:
         """Kill all terminals."""
-        futures = []
-        for term in self.ptys_by_fd.values():
-            futures.append(term.terminate(force=True))
-        # wait for futures to finish
-        if futures:
-            await asyncio.gather(*futures)
+        pass
 
 
 class SingleTermManager(TermManagerBase):
@@ -309,15 +192,11 @@ class SingleTermManager(TermManagerBase):
 
     def get_terminal(self, url_component: Any = None) -> PtyWithClients:
         """ "Get the singleton terminal."""
-        if self.terminal is None:
-            self.terminal = self.new_terminal()
-            self.start_reading(self.terminal)
-        return self.terminal
+        pass
 
     async def kill_all(self) -> None:
         """Kill the singletone terminal."""
-        await super().kill_all()
-        self.terminal = None
+        pass
 
 
 class MaxTerminalsReached(Exception):
@@ -342,24 +221,11 @@ class UniqueTermManager(TermManagerBase):
 
     def get_terminal(self, url_component: Any = None) -> PtyWithClients:
         """Get a terminal from the manager."""
-        if self.max_terminals and len(self.ptys_by_fd) >= self.max_terminals:
-            raise MaxTerminalsReached(self.max_terminals)
-
-        term = self.new_terminal()
-        self.start_reading(term)
-        return term
+        pass
 
     def client_disconnected(self, websocket: TermSocket) -> None:
         """Send terminal SIGHUP when client disconnects."""
-        self.log.info("Websocket closed, sending SIGHUP to terminal.")
-        if websocket.terminal:
-            if os.name == "nt":
-                websocket.terminal.kill()
-                # Immediately call the pty reader to process
-                # the eof and free up space
-                self.pty_read(websocket.terminal.ptyproc.fd)
-                return
-            websocket.terminal.killpg(signal.SIGHUP)
+        pass
 
 
 class NamedTermManager(TermManagerBase):
@@ -373,60 +239,27 @@ class NamedTermManager(TermManagerBase):
 
     def get_terminal(self, term_name: str) -> PtyWithClients:  # type:ignore[override]
         """Get or create a terminal by name."""
-        assert term_name is not None
-
-        if term_name in self.terminals:
-            return self.terminals[term_name]
-
-        if self.max_terminals and len(self.terminals) >= self.max_terminals:
-            raise MaxTerminalsReached(self.max_terminals)
-
-        # Create new terminal
-        self.log.info("New terminal with specified name: %s", term_name)
-        term = self.new_terminal()
-        term.term_name = term_name
-        self.terminals[term_name] = term
-        self.start_reading(term)
-        return term
+        pass
 
     name_template = "%d"
 
-    def _next_available_name(self) -> str | None:
-        for n in itertools.count(start=1):
-            name = self.name_template % n
-            if name not in self.terminals:
-                return name
-        return None
 
     def new_named_terminal(self, **kwargs: Any) -> tuple[str, PtyWithClients]:
         """Create a new named terminal with an automatic name."""
-        name = kwargs["name"] if "name" in kwargs else self._next_available_name()
-        term = self.new_terminal(**kwargs)
-        self.log.info("New terminal with automatic name: %s", name)
-        term.term_name = name
-        self.terminals[name] = term
-        self.start_reading(term)
-        return name, term
+        pass
 
     def kill(self, name: str, sig: int = signal.SIGTERM) -> None:
         """Kill a terminal by name."""
-        term = self.terminals[name]
-        term.kill(sig)  # This should lead to an EOF
+        pass
 
     async def terminate(self, name: str, force: bool = False) -> None:
         """Terminate a terminal by name."""
-        term = self.terminals[name]
-        await term.terminate(force=force)
+        pass
 
     def on_eof(self, ptywclients: PtyWithClients) -> None:
         """Handle end of file for a pty with clients."""
-        super().on_eof(ptywclients)
-        name = ptywclients.term_name
-        self.log.info("Terminal %s closed", name)
-        assert name is not None
-        self.terminals.pop(name, None)
+        pass
 
     async def kill_all(self) -> None:
         """Kill all terminals."""
-        await super().kill_all()
-        self.terminals = {}
+        pass
